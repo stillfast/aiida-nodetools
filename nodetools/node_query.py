@@ -35,6 +35,7 @@ def collect_child_nodes_info(node, visited=None):
         visited = set()
     
     node_class_name = node.__class__.__name__
+    process_type = node.process_type.split(':')[1]
     children_list = []
     
     if node_class_name == 'CalcJobNode':
@@ -44,8 +45,7 @@ def collect_child_nodes_info(node, visited=None):
             'uuid': node_uuid,
             'exit_status': node.exit_status,
             'exit_message': node.exit_message,
-            'node_type': node_class_name,
-            'children': []
+            'process_type': process_type,
         }
         try:
             remote_folder_path = node.outputs.remote_folder.get_remote_path()
@@ -61,8 +61,7 @@ def collect_child_nodes_info(node, visited=None):
             'uuid': str(node.uuid),
             'exit_status': node.exit_status,
             'exit_message': node.exit_message,
-            'node_type': node_class_name,
-            'children': []
+            'process_type': process_type,
         }
     
     try:
@@ -78,7 +77,15 @@ def collect_child_nodes_info(node, visited=None):
     except Exception as e:
         logger.debug(f"Could not get children for node {node.pk}: {e}")
     
-    return children_list
+    result = {
+        'pk': node.pk,
+        'uuid': str(node.uuid),
+        'exit_status': node.exit_status,
+        'exit_message': node.exit_message,
+        'process_type': process_type,
+        'children': children_list
+    }
+    return result
 
 
 def query_nodes(
@@ -171,12 +178,13 @@ def query_nodes(
         exit_status = node.exit_status
         exit_message = node.exit_message
         process_state = node.process_state
-
+        process_type = node.process_type.split(':')[1]
         if finished:
             logger.info(f"Node {result_key}: finished successfully")
             result_dict[result_key] = {
                 'is_finished': finished,
-                'uuid': str(node.uuid)
+                'uuid': str(node.uuid),
+                'process_type': process_type
             }
 
         elif failed:
@@ -193,6 +201,7 @@ def query_nodes(
                     logger.warning(f"Dump functionality not available")
             
             child_nodes_info = collect_child_nodes_info(node)
+            child_nodes = child_nodes_info.get('children', []) if isinstance(child_nodes_info, dict) else child_nodes_info
             past_exit_status = result_dict.get(result_key, {}).get('exit_status', -1)
             if (past_exit_status != 0) or past_exit_status == -1:
                 result_dict[result_key] = {
@@ -201,7 +210,8 @@ def query_nodes(
                     'uuid': str(node.uuid),
                     'exit_status': exit_status,
                     'exit_message': exit_message,
-                    'child_nodes': child_nodes_info
+                    'process_type': process_type,
+                    'child_nodes': child_nodes
                 }
 
         if callback:
